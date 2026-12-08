@@ -97,6 +97,7 @@
       const aspect = +(window.innerWidth / window.innerHeight).toFixed(4);
       client.publish(`${cfg.prefix}/screen`, JSON.stringify({ a: aspect }), { qos: 0, retain: true });
     }
+    setInterval(announceShape, 15000);
     let shapeTimer;
     window.addEventListener("resize", () => {
       clearTimeout(shapeTimer);
