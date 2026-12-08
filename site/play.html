@@ -3,37 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="theme-color" content="#0b0618">
-  <title>Touch Wall</title>
+  <meta name="theme-color" content="#141414">
+  <title>Touch Wall · LavinMQ</title>
   <link rel="stylesheet" href="style.css">
   <style>
     body { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .brand { top: 16px; left: 16px; right: 16px; justify-content: space-between; }
+    .brand img { height: 22px; }
+    .status::before { background: var(--me, var(--green-bright)); box-shadow: 0 0 8px var(--me, var(--green-bright)); }
     .hint {
       position: fixed;
-      left: 0;
-      right: 0;
-      bottom: 40px;
+      left: 50%;
+      bottom: 36px;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100vw - 48px);
       text-align: center;
-      font-size: 18px;
-      opacity: 0.85;
+      font-size: 16px;
+      line-height: 1.4;
+      padding: 12px 18px;
+      border-radius: 14px;
       transition: opacity 1s;
       pointer-events: none;
     }
-    .swatch {
-      display: inline-block;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      margin-right: 6px;
-      vertical-align: -1px;
-    }
+    .hint b { color: var(--green); }
   </style>
 </head>
 <body>
   <canvas id="bg"></canvas>
-  <div id="status" class="status offline">Connecting…</div>
-  <div id="hint" class="hint">Touch anywhere ✨</div>
-
+  <div class="brand">
+    <img src="img/lavinmq-logo.svg" alt="LavinMQ">
+    <div id="status" class="status panel offline">Connecting…</div>
+  </div>
+  <div id="hint" class="hint panel">Touch anywhere<br>to light up the <b>big screen</b></div>
   <script src="config.js"></script>
   <script src="vendor/mqtt.min.js"></script>
   <script src="background.js"></script>
@@ -44,7 +46,10 @@
     const hint = document.getElementById("hint");
 
     const id = localStorage.tw_id || (localStorage.tw_id = Math.random().toString(36).slice(2, 10));
-    const hue = +(localStorage.tw_hue || (localStorage.tw_hue = Math.floor(Math.random() * 360)));
+    if (localStorage.tw_color === undefined) localStorage.tw_color = Math.floor(Math.random() * PLAYER_COLORS.length);
+    const colorIndex = +localStorage.tw_color;
+    const color = playerColor(colorIndex);
+    document.documentElement.style.setProperty("--me", `rgb(${color.join(",")})`);
     const touchTopic = `${cfg.prefix}/touch`;
 
     const client = mqtt.connect(cfg.url, {
@@ -61,7 +66,7 @@
     }
 
     client.on("connect", () => {
-      statusEl.innerHTML = `<span class="swatch" style="background:hsl(${hue},100%,60%)"></span>Connected`;
+      statusEl.textContent = "Connected";
       statusEl.classList.remove("offline");
       presence();
     });
@@ -79,7 +84,7 @@
       flushTimer = null;
       lastFlush = performance.now();
       if (!queue.length) return;
-      if (client.connected) client.publish(touchTopic, JSON.stringify({ u: id, h: hue, p: queue }));
+      if (client.connected) client.publish(touchTopic, JSON.stringify({ u: id, c: colorIndex, p: queue }));
       queue = [];
     }
 
@@ -106,7 +111,7 @@
 
     function draw(e, kind) {
       const events = kind === "m" && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-      for (const ev of events.length ? events : [e]) bg.touch(e.pointerId, ...pos(ev), hue, kind);
+      for (const ev of events.length ? events : [e]) bg.touch(e.pointerId, ...pos(ev), color, kind);
     }
 
     function handle(e, kind) {
