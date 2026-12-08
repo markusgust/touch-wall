@@ -21,11 +21,11 @@ It is a static site in `site/`, no server needed:
 1. **Broker**: create a free LavinMQ instance (Loyal Lemming plan) on [CloudAMQP](https://customer.cloudamqp.com/).
    - In the LavinMQ management UI, create a dedicated user for the wall with configure / write / read permissions set to `^mqtt\..*`. Browsers receive these credentials, so don't use the admin user.
    - The free plan allows 40 connections (one per phone and one per big screen) and 2M messages per month.
-2. **Repo settings** (Settings → Secrets and variables → Actions):
-   - Variable `MQTT_URL`: `wss://<your-host>.lmq.cloudamqp.com/mqtt`
-   - Variable `MQTT_USERNAME`: `<vhost>:<wall-user>` (CloudAMQP's MQTT username format)
-   - Secret `MQTT_PASSWORD`: the wall user's password
-   - Optional variable `TOPIC_PREFIX` (default `touchwall`) to run several walls on one broker
+2. **Repo settings** (Settings → Secrets and variables → Actions). Each value can be a secret or a variable:
+   - `MQTT_URL`: `wss://<your-host>.lmq.cloudamqp.com/mqtt`
+   - `MQTT_USERNAME`: `<vhost>:<wall-user>` (CloudAMQP's MQTT username format)
+   - `MQTT_PASSWORD`: the wall user's password
+   - Optional `TOPIC_PREFIX` (default `touchwall`) to run several walls on one broker
 3. **Pages**: Settings → Pages → Source: *GitHub Actions*. Then re-run the *Deploy to GitHub Pages* workflow.
 
 The workflow writes these values into `config.js` at deploy time. The big screen is at `https://<user>.github.io/<repo>/` and the QR code points to `play.html` next to it.
