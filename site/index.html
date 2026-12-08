@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Touch Wall</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="style.css">
   <style>
     .join {
       position: fixed;
@@ -18,7 +18,8 @@
       background: rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(8px);
     }
-    .join img { width: 140px; height: 140px; background: #fff; border-radius: 8px; }
+    .join .qr { width: 140px; height: 140px; background: #fff; border-radius: 8px; padding: 6px; box-sizing: border-box; }
+    .join .qr svg { width: 100%; height: 100%; display: block; }
     .join .title { font-size: 22px; font-weight: 700; }
     .join .url { font-size: 15px; opacity: 0.8; margin-top: 6px; }
     .join .count { font-size: 15px; margin-top: 10px; }
@@ -28,7 +29,7 @@
   <canvas id="bg"></canvas>
   <div id="status" class="status offline">Connecting…</div>
   <div class="join">
-    <img src="/qr.svg" alt="QR code to join">
+    <div id="qr" class="qr" aria-label="QR code to join"></div>
     <div>
       <div class="title">Touch the wall</div>
       <div class="url" id="url"></div>
@@ -36,15 +37,21 @@
     </div>
   </div>
 
-  <script src="/config.js"></script>
-  <script src="/mqtt.min.js"></script>
-  <script src="/background.js"></script>
+  <script src="config.js"></script>
+  <script src="vendor/mqtt.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="background.js"></script>
   <script>
     const cfg = window.TOUCHWALL;
     const bg = new Background(document.getElementById("bg"), { scale: 0.5 });
     const statusEl = document.getElementById("status");
     const countEl = document.getElementById("count");
-    document.getElementById("url").textContent = cfg.playUrl;
+    const playUrl = new URL("play.html", location.href).href;
+    document.getElementById("url").textContent = playUrl.replace(/^https?:\/\//, "");
+    const qr = qrcode(0, "M");
+    qr.addData(playUrl);
+    qr.make();
+    document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
 
     const lastSeen = new Map();
     setInterval(() => {

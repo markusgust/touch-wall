@@ -10,45 +10,32 @@ A colorful animated background on a big screen. Visitors scan the QR code, get t
 phones ──MQTT over WebSocket──▶ LavinMQ (CloudAMQP) ──▶ big screen
 ```
 
-- `GET /` is the big screen. It subscribes to `touchwall/touch` and `touchwall/presence`.
-- `GET /play` is the phone page. It publishes touches (`{u, h, x, y, k}`, with x/y normalized to 0..1) and a presence heartbeat every 5 s.
-- The Node server only serves static files, the QR code (`/qr.svg`) and the broker settings (`/config.js`). All real-time traffic goes through LavinMQ.
+It is a static site in `site/`, no server needed:
 
-## Run on CloudAMQP
+- `index.html` is the big screen. It subscribes to `touchwall/touch` and `touchwall/presence` and shows a QR code to `play.html`.
+- `play.html` is the phone page. It publishes touches (`{u, h, x, y, k}`, x/y normalized to 0..1) and a presence heartbeat every 5 s.
+- `config.js` holds the broker settings.
 
-1. Create a LavinMQ instance on [CloudAMQP](https://customer.cloudamqp.com/).
-2. Browsers receive the MQTT credentials, so create a dedicated user for the wall in the LavinMQ management UI, with permissions limited to MQTT:
-   - configure / write / read: `^mqtt\..*`
-3. Start the app:
+## Hosting (free)
 
-```bash
-npm install
-MQTT_URL=wss://<your-host>.lmq.cloudamqp.com/mqtt \
-MQTT_USERNAME=<vhost>:<wall-user> \
-MQTT_PASSWORD=<password> \
-PUBLIC_URL=https://<where-this-app-is-hosted> \
-npm start
-```
+1. **Broker**: create a free LavinMQ instance (Loyal Lemming plan) on [CloudAMQP](https://customer.cloudamqp.com/).
+   - In the LavinMQ management UI, create a dedicated user for the wall with configure / write / read permissions set to `^mqtt\..*`. Browsers receive these credentials, so don't use the admin user.
+   - The free plan allows 40 connections (one per phone and one per big screen) and 2M messages per month.
+2. **Repo settings** (Settings → Secrets and variables → Actions):
+   - Variable `MQTT_URL`: `wss://<your-host>.lmq.cloudamqp.com/mqtt`
+   - Variable `MQTT_USERNAME`: `<vhost>:<wall-user>` (CloudAMQP's MQTT username format)
+   - Secret `MQTT_PASSWORD`: the wall user's password
+   - Optional variable `TOPIC_PREFIX` (default `touchwall`) to run several walls on one broker
+3. **Pages**: Settings → Pages → Source: *GitHub Actions*. Then re-run the *Deploy to GitHub Pages* workflow.
 
-On CloudAMQP the MQTT username is `vhost:username`. The vhost name is shown on the instance details page.
+The workflow writes these values into `config.js` at deploy time. The big screen is at `https://<user>.github.io/<repo>/` and the QR code points to `play.html` next to it.
 
 ## Run locally
 
-With LavinMQ running locally (MQTT over WebSocket is served on the management port at `/mqtt`):
+Start LavinMQ locally (MQTT over WebSocket is served on the management port at `/mqtt`), then serve the folder:
 
 ```bash
-npm install && npm start
+python3 -m http.server 8000 -d site
 ```
 
-Defaults: `MQTT_URL=ws://localhost:15672/mqtt`, `guest`/`guest`. To try it with phones on the same Wi-Fi, set `PUBLIC_URL=http://<your-lan-ip>:3000` so the QR code points somewhere they can reach.
-
-## Configuration
-
-| Variable | Default | |
-|---|---|---|
-| `PORT` | `3000` | HTTP port |
-| `MQTT_URL` | `ws://localhost:15672/mqtt` | Broker WebSocket URL |
-| `MQTT_USERNAME` | `guest` | |
-| `MQTT_PASSWORD` | `guest` | |
-| `TOPIC_PREFIX` | `touchwall` | Use different prefixes to run several walls on one broker |
-| `PUBLIC_URL` | from request `Host` | Base URL encoded in the QR code |
+Open http://localhost:8000/ for the big screen. The default `config.js` uses `ws://localhost:15672/mqtt` with `guest`/`guest`.
