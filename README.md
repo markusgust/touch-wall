@@ -26,7 +26,9 @@ It is a static site in `site/`, no server needed:
    - `MQTT_USERNAME`: `<vhost>:<wall-user>` (CloudAMQP's MQTT username format)
    - `MQTT_PASSWORD`: the wall user's password
    - Optional `TOPIC_PREFIX` (default `touchwall`) to run several walls on one broker
-3. **Pages**: Settings → Pages → Source: *GitHub Actions*. Then re-run the *Deploy to GitHub Pages* workflow.
+3. **Pages**: run the *Deploy to GitHub Pages* workflow once (Actions tab → Run workflow). It publishes the site to the `gh-pages` branch. Then set Settings → Pages → Source: *Deploy from a branch*, branch `gh-pages`, folder `/ (root)`.
+
+After changing secrets or variables, run the workflow again to redeploy.
 
 The workflow writes these values into `config.js` at deploy time. The big screen is at `https://<user>.github.io/<repo>/` and the QR code points to `play.html` next to it.
 
