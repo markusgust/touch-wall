@@ -77,18 +77,23 @@
 
     function flush() {
       flushTimer = null;
+      lastFlush = performance.now();
       if (!queue.length) return;
       if (client.connected) client.publish(touchTopic, JSON.stringify({ u: id, h: hue, p: queue }));
       queue = [];
     }
 
+    let lastFlush = 0;
     function send(pointer, x, y, kind) {
       const point = [pointer, +x.toFixed(4), +y.toFixed(4), kind];
       if (kind === "m") {
         const last = queue[queue.length - 1];
         if (last && last[0] === pointer && last[3] === "m") queue[queue.length - 1] = point;
         else queue.push(point);
-        if (!flushTimer) flushTimer = setTimeout(flush, SEND_EVERY);
+        if (flushTimer) return;
+        const wait = SEND_EVERY - (performance.now() - lastFlush);
+        if (wait <= 0) flush();
+        else flushTimer = setTimeout(flush, wait);
       } else {
         queue.push(point);
         clearTimeout(flushTimer);
@@ -96,14 +101,17 @@
       }
     }
 
+    const rawUpdates = "onpointerrawupdate" in window;
+    const pos = (e) => [e.clientX / window.innerWidth, e.clientY / window.innerHeight];
+
+    function draw(e, kind) {
+      const events = kind === "m" && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      for (const ev of events.length ? events : [e]) bg.touch(e.pointerId, ...pos(ev), hue, kind);
+    }
+
     function handle(e, kind) {
-      const events = kind === "m" && e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-      for (const ev of events.length ? events : [e]) {
-        const x = ev.clientX / window.innerWidth;
-        const y = ev.clientY / window.innerHeight;
-        bg.touch(e.pointerId, x, y, hue, kind);
-      }
-      send(e.pointerId, e.clientX / window.innerWidth, e.clientY / window.innerHeight, kind);
+      draw(e, kind);
+      send(e.pointerId, ...pos(e), kind);
     }
 
     const active = new Set();
@@ -113,8 +121,15 @@
       handle(e, "d");
     });
     window.addEventListener("pointermove", (e) => {
-      if (active.has(e.pointerId)) handle(e, "m");
+      if (!active.has(e.pointerId)) return;
+      draw(e, "m");
+      if (!rawUpdates) send(e.pointerId, ...pos(e), "m");
     });
+    if (rawUpdates) {
+      window.addEventListener("pointerrawupdate", (e) => {
+        if (active.has(e.pointerId)) send(e.pointerId, ...pos(e), "m");
+      });
+    }
     const end = (e) => {
       if (!active.delete(e.pointerId)) return;
       handle(e, "u");
