@@ -65,7 +65,7 @@
       password: cfg.password,
       clientId: "screen-" + Math.random().toString(36).slice(2, 10),
       clean: true,
-      reconnectPeriod: 2000,
+      reconnectPeriod: 1000,
     });
 
     client.on("connect", () => {
@@ -83,10 +83,15 @@
       try { msg = JSON.parse(payload); } catch { return; }
       if (typeof msg.u !== "string") return;
       lastSeen.set(msg.u, Date.now());
-      if (topic.endsWith("/touch")) {
-        const x = Math.min(1, Math.max(0, +msg.x || 0));
-        const y = Math.min(1, Math.max(0, +msg.y || 0));
-        bg.pulse(x, y, (+msg.h || 0) % 360, msg.k === "d" ? 1 : 0.45);
+      if (topic.endsWith("/touch") && Array.isArray(msg.p)) {
+        const hue = (+msg.h || 0) % 360;
+        for (const pt of msg.p.slice(0, 40)) {
+          if (!Array.isArray(pt)) continue;
+          const [pointer, px, py, kind] = pt;
+          const x = Math.min(1, Math.max(0, +px || 0));
+          const y = Math.min(1, Math.max(0, +py || 0));
+          bg.touch(msg.u + ":" + pointer, x, y, hue, kind === "d" || kind === "u" ? kind : "m");
+        }
       }
     });
   </script>

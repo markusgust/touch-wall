@@ -13,7 +13,6 @@ canvas {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  filter: blur(1px) saturate(1.2);
 }
 
 .status {
