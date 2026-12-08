@@ -1,0 +1,32 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0618;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+}
+
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  filter: blur(1px) saturate(1.2);
+}
+
+.status {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  font-size: 14px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+}
+
+.status.offline {
+  background: rgba(180, 30, 60, 0.6);
+}

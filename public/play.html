@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#0b0618">
+  <title>Touch Wall</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    body { touch-action: none; user-select: none; -webkit-user-select: none; }
+    .hint {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 40px;
+      text-align: center;
+      font-size: 18px;
+      opacity: 0.85;
+      transition: opacity 1s;
+      pointer-events: none;
+    }
+    .swatch {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: -1px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <div id="status" class="status offline">Connecting…</div>
+  <div id="hint" class="hint">Touch anywhere ✨</div>
+
+  <script src="/config.js"></script>
+  <script src="/mqtt.min.js"></script>
+  <script src="/background.js"></script>
+  <script>
+    const cfg = window.TOUCHWALL;
+    const bg = new Background(document.getElementById("bg"), { scale: 0.6 });
+    const statusEl = document.getElementById("status");
+    const hint = document.getElementById("hint");
+
+    const id = localStorage.tw_id || (localStorage.tw_id = Math.random().toString(36).slice(2, 10));
+    const hue = +(localStorage.tw_hue || (localStorage.tw_hue = Math.floor(Math.random() * 360)));
+    const touchTopic = `${cfg.prefix}/touch`;
+
+    const client = mqtt.connect(cfg.url, {
+      username: cfg.username,
+      password: cfg.password,
+      clientId: "phone-" + id + "-" + Math.random().toString(36).slice(2, 6),
+      clean: true,
+      reconnectPeriod: 2000,
+    });
+
+    function presence() {
+      if (client.connected) client.publish(`${cfg.prefix}/presence`, JSON.stringify({ u: id }));
+    }
+
+    client.on("connect", () => {
+      statusEl.innerHTML = `<span class="swatch" style="background:hsl(${hue},100%,60%)"></span>Connected`;
+      statusEl.classList.remove("offline");
+      presence();
+    });
+    client.on("close", () => {
+      statusEl.textContent = "Reconnecting…";
+      statusEl.classList.add("offline");
+    });
+    setInterval(presence, 5000);
+
+    const lastSent = new Map();
+    function touch(e, kind) {
+      const x = e.clientX / window.innerWidth;
+      const y = e.clientY / window.innerHeight;
+      const now = performance.now();
+      if (kind === "m") {
+        if (now - (lastSent.get(e.pointerId) || 0) < 50) return;
+      }
+      lastSent.set(e.pointerId, now);
+      bg.pulse(x, y, hue, kind === "d" ? 1 : 0.45);
+      if (client.connected) {
+        client.publish(touchTopic, JSON.stringify({ u: id, h: hue, x: +x.toFixed(4), y: +y.toFixed(4), k: kind }));
+      }
+    }
+
+    window.addEventListener("pointerdown", (e) => {
+      hint.style.opacity = 0;
+      touch(e, "d");
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (e.buttons || e.pointerType === "touch") touch(e, "m");
+    });
+    const end = (e) => lastSent.delete(e.pointerId);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  </script>
+</body>
+</html>
