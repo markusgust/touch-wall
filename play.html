@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#141414">
+  <title>Touch Wall · LavinMQ</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { touch-action: none; user-select: none; -webkit-user-select: none; background: #0a0a0a; }
+    #bg {
+      inset: auto;
+      border-radius: 6px;
+      box-shadow: 0 0 0 1px rgba(84, 190, 126, 0.35), 0 0 40px rgba(84, 190, 126, 0.12);
+    }
+    .rotate {
+      position: fixed;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 13px;
+      color: rgba(247, 245, 242, 0.6);
+      pointer-events: none;
+      display: none;
+    }
+    .brand { top: 16px; left: 16px; right: 16px; justify-content: space-between; }
+    .brand img { height: 22px; }
+    .status::before { background: var(--me, var(--green-bright)); box-shadow: 0 0 8px var(--me, var(--green-bright)); }
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: 36px;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100vw - 48px);
+      text-align: center;
+      font-size: 16px;
+      line-height: 1.4;
+      padding: 12px 18px;
+      border-radius: 14px;
+      transition: opacity 1s;
+      pointer-events: none;
+    }
+    .hint b { color: var(--green); }
+  </style>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <div class="brand">
+    <img src="img/lavinmq-logo.svg" alt="LavinMQ">
+    <div id="status" class="status panel offline">Connecting…</div>
+  </div>
+  <div id="rotate" class="rotate">Turn your phone sideways for a bigger view</div>
+  <div id="hint" class="hint panel">Touch the frame<br>to light up the <b>big screen</b></div>
+  <script src="config.js"></script>
+  <script src="vendor/mqtt.min.js"></script>
+  <script src="background.js"></script>
+  <script>
+    const cfg = window.TOUCHWALL;
+    const bg = new Background(document.getElementById("bg"), { scale: 0.5 });
+    const statusEl = document.getElementById("status");
+    const hint = document.getElementById("hint");
+
+    const id = localStorage.tw_id || (localStorage.tw_id = Math.random().toString(36).slice(2, 10));
+    if (localStorage.tw_color === undefined) localStorage.tw_color = Math.floor(Math.random() * PLAYER_COLORS.length);
+    const colorIndex = +localStorage.tw_color;
+    const color = playerColor(colorIndex);
+    document.documentElement.style.setProperty("--me", `rgb(${color.join(",")})`);
+    const touchTopic = `${cfg.prefix}/touch`;
+    const screenTopic = `${cfg.prefix}/screen`;
+
+    const canvas = document.getElementById("bg");
+    const rotateEl = document.getElementById("rotate");
+    let aspect = +localStorage.tw_aspect || 16 / 9;
+    let frame = { left: 0, top: 0, width: 1, height: 1 };
+
+    function layout() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+      const top = 56;
+      const bottom = 24;
+      const aw = vw - margin * 2;
+      const ah = vh - top - bottom;
+      let width = aw;
+      let height = width / aspect;
+      if (height > ah) {
+        height = ah;
+        width = height * aspect;
+      }
+      frame = { left: (vw - width) / 2, top: top + (ah - height) / 2, width, height };
+      Object.assign(canvas.style, {
+        left: frame.left + "px",
+        top: frame.top + "px",
+        width: width + "px",
+        height: height + "px",
+      });
+      const mismatch = aspect > 1 !== vw > vh;
+      rotateEl.style.display = mismatch ? "block" : "none";
+      rotateEl.style.top = frame.top + height + 10 + "px";
+    }
+    layout();
+    window.addEventListener("resize", layout);
+
+    const client = mqtt.connect(cfg.url, {
+      username: cfg.username,
+      password: cfg.password,
+      clientId: "phone-" + id + "-" + Math.random().toString(36).slice(2, 6),
+      clean: true,
+      reconnectPeriod: 1000,
+      queueQoSZero: false,
+    });
+
+    function presence() {
+      if (client.connected) client.publish(`${cfg.prefix}/presence`, JSON.stringify({ u: id }));
+    }
+
+    client.on("connect", () => {
+      statusEl.textContent = "Connected";
+      statusEl.classList.remove("offline");
+      client.subscribe(screenTopic, { qos: 0 });
+      presence();
+    });
+    client.on("close", () => {
+      statusEl.textContent = "Reconnecting…";
+      statusEl.classList.add("offline");
+    });
+    setInterval(presence, 5000);
+
+    client.on("message", (topic, payload) => {
+      if (topic !== screenTopic) return;
+      try {
+        const a = +JSON.parse(payload).a;
+        if (a > 0.2 && a < 5 && a !== aspect) {
+          aspect = a;
+          localStorage.tw_aspect = a;
+          layout();
+        }
+      } catch {}
+    });
+
+    const SEND_EVERY = 30;
+    let queue = [];
+    let flushTimer = null;
+
+    function flush() {
+      flushTimer = null;
+      lastFlush = performance.now();
+      if (!queue.length) return;
+      if (client.connected) client.publish(touchTopic, JSON.stringify({ u: id, c: colorIndex, p: queue }));
+      queue = [];
+    }
+
+    let lastFlush = 0;
+    function send(pointer, x, y, kind) {
+      const point = [pointer, +x.toFixed(4), +y.toFixed(4), kind];
+      if (kind === "m") {
+        const last = queue[queue.length - 1];
+        if (last && last[0] === pointer && last[3] === "m") queue[queue.length - 1] = point;
+        else queue.push(point);
+        if (flushTimer) return;
+        const wait = SEND_EVERY - (performance.now() - lastFlush);
+        if (wait <= 0) flush();
+        else flushTimer = setTimeout(flush, wait);
+      } else {
+        queue.push(point);
+        clearTimeout(flushTimer);
+        flush();
+      }
+    }
+
+    const rawUpdates = "onpointerrawupdate" in window;
+    const clamp = (v) => Math.min(1, Math.max(0, v));
+    const pos = (e) => [clamp((e.clientX - frame.left) / frame.width), clamp((e.clientY - frame.top) / frame.height)];
+    const inFrame = (e) =>
+      e.clientX >= frame.left && e.clientX <= frame.left + frame.width &&
+      e.clientY >= frame.top && e.clientY <= frame.top + frame.height;
+
+    function draw(e, kind) {
+      const events = kind === "m" && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      for (const ev of events.length ? events : [e]) bg.touch(e.pointerId, ...pos(ev), color, kind);
+    }
+
+    function handle(e, kind) {
+      draw(e, kind);
+      send(e.pointerId, ...pos(e), kind);
+    }
+
+    const active = new Set();
+    window.addEventListener("pointerdown", (e) => {
+      if (!inFrame(e)) return;
+      hint.style.opacity = 0;
+      active.add(e.pointerId);
+      handle(e, "d");
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!active.has(e.pointerId)) return;
+      draw(e, "m");
+      if (!rawUpdates) send(e.pointerId, ...pos(e), "m");
+    });
+    if (rawUpdates) {
+      window.addEventListener("pointerrawupdate", (e) => {
+        if (active.has(e.pointerId)) send(e.pointerId, ...pos(e), "m");
+      });
+    }
+    const end = (e) => {
+      if (!active.delete(e.pointerId)) return;
+      handle(e, "u");
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  </script>
+</body>
+</html>

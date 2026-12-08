@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Touch Wall · LavinMQ</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .brand { top: 28px; left: 32px; }
+    .brand img { height: 34px; }
+    .tagline {
+      position: fixed;
+      top: 74px;
+      left: 32px;
+      font-size: 15px;
+      color: rgba(247, 245, 242, 0.7);
+      pointer-events: none;
+    }
+    .tagline b { color: var(--green); font-weight: 600; }
+    .brand .status { margin-left: 8px; }
+    .join {
+      position: fixed;
+      right: 28px;
+      bottom: 28px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 16px 20px;
+      border-radius: 16px;
+    }
+    .join .qr { width: 148px; height: 148px; background: #fff; border-radius: 10px; padding: 8px; box-sizing: border-box; }
+    .join .qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    .join .title { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+    .join .title span { color: var(--green); }
+    .join .url { font-size: 14px; color: rgba(247, 245, 242, 0.65); margin-top: 6px; }
+    .join .count { display: inline-block; font-size: 14px; margin-top: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(84, 190, 126, 0.15); color: var(--green); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <div class="brand">
+    <img src="img/lavinmq-logo.svg" alt="LavinMQ">
+    <div id="status" class="status panel offline">Connecting…</div>
+  </div>
+  <div class="tagline">Every touch is an MQTT message through <b>LavinMQ</b></div>
+  <div class="join panel">
+    <div id="qr" class="qr" aria-label="QR code to join"></div>
+    <div>
+      <div class="title">Touch the <span>wall</span></div>
+      <div class="url" id="url"></div>
+      <div class="count"><span id="count">0</span> playing</div>
+    </div>
+  </div>
+  <script src="config.js"></script>
+  <script src="vendor/mqtt.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="background.js"></script>
+  <script>
+    const cfg = window.TOUCHWALL;
+    const bg = new Background(document.getElementById("bg"), { scale: 0.5 });
+    const statusEl = document.getElementById("status");
+    const countEl = document.getElementById("count");
+    const playUrl = new URL("play.html", location.href).href;
+    document.getElementById("url").textContent = playUrl.replace(/^https?:\/\//, "");
+    const qr = qrcode(0, "M");
+    qr.addData(playUrl);
+    qr.make();
+    const qrImg = new Image();
+    qrImg.alt = playUrl;
+    qrImg.src = qr.createDataURL(8, 0);
+    document.getElementById("qr").appendChild(qrImg);
+
+    const lastSeen = new Map();
+    setInterval(() => {
+      const cutoff = Date.now() - 15000;
+      for (const [id, t] of lastSeen) if (t < cutoff) lastSeen.delete(id);
+      countEl.textContent = lastSeen.size;
+    }, 1000);
+
+    const client = mqtt.connect(cfg.url, {
+      username: cfg.username,
+      password: cfg.password,
+      clientId: "screen-" + Math.random().toString(36).slice(2, 10),
+      clean: true,
+      reconnectPeriod: 1000,
+    });
+
+    client.on("connect", () => {
+      statusEl.textContent = "Live";
+      statusEl.classList.remove("offline");
+      client.subscribe([`${cfg.prefix}/touch`, `${cfg.prefix}/presence`], { qos: 0 });
+      announceShape();
+    });
+
+    function announceShape() {
+      if (!client.connected) return;
+      const aspect = +(window.innerWidth / window.innerHeight).toFixed(4);
+      client.publish(`${cfg.prefix}/screen`, JSON.stringify({ a: aspect }), { qos: 0, retain: true });
+    }
+    setInterval(announceShape, 15000);
+    let shapeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(shapeTimer);
+      shapeTimer = setTimeout(announceShape, 300);
+    });
+    client.on("close", () => {
+      statusEl.textContent = "Reconnecting…";
+      statusEl.classList.add("offline");
+    });
+
+    client.on("message", (topic, payload) => {
+      let msg;
+      try { msg = JSON.parse(payload); } catch { return; }
+      if (typeof msg.u !== "string") return;
+      lastSeen.set(msg.u, Date.now());
+      if (topic.endsWith("/touch") && Array.isArray(msg.p)) {
+        const color = playerColor(msg.c);
+        for (const pt of msg.p.slice(0, 40)) {
+          if (!Array.isArray(pt)) continue;
+          const [pointer, px, py, kind] = pt;
+          const x = Math.min(1, Math.max(0, +px || 0));
+          const y = Math.min(1, Math.max(0, +py || 0));
+          bg.touch(msg.u + ":" + pointer, x, y, color, kind === "d" || kind === "u" ? kind : "m");
+        }
+      }
+    });
+  </script>
+</body>
+</html>
