@@ -7,7 +7,22 @@
   <title>Touch Wall · LavinMQ</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    body { touch-action: none; user-select: none; -webkit-user-select: none; }
+    body { touch-action: none; user-select: none; -webkit-user-select: none; background: #0a0a0a; }
+    #bg {
+      inset: auto;
+      border-radius: 6px;
+      box-shadow: 0 0 0 1px rgba(84, 190, 126, 0.35), 0 0 40px rgba(84, 190, 126, 0.12);
+    }
+    .rotate {
+      position: fixed;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 13px;
+      color: rgba(247, 245, 242, 0.6);
+      pointer-events: none;
+      display: none;
+    }
     .brand { top: 16px; left: 16px; right: 16px; justify-content: space-between; }
     .brand img { height: 22px; }
     .status::before { background: var(--me, var(--green-bright)); box-shadow: 0 0 8px var(--me, var(--green-bright)); }
@@ -35,7 +50,8 @@
     <img src="img/lavinmq-logo.svg" alt="LavinMQ">
     <div id="status" class="status panel offline">Connecting…</div>
   </div>
-  <div id="hint" class="hint panel">Touch anywhere<br>to light up the <b>big screen</b></div>
+  <div id="rotate" class="rotate">Turn your phone sideways for a bigger view</div>
+  <div id="hint" class="hint panel">Touch the frame<br>to light up the <b>big screen</b></div>
   <script src="config.js"></script>
   <script src="vendor/mqtt.min.js"></script>
   <script src="background.js"></script>
@@ -51,6 +67,40 @@
     const color = playerColor(colorIndex);
     document.documentElement.style.setProperty("--me", `rgb(${color.join(",")})`);
     const touchTopic = `${cfg.prefix}/touch`;
+    const screenTopic = `${cfg.prefix}/screen`;
+
+    const canvas = document.getElementById("bg");
+    const rotateEl = document.getElementById("rotate");
+    let aspect = +localStorage.tw_aspect || 16 / 9;
+    let frame = { left: 0, top: 0, width: 1, height: 1 };
+
+    function layout() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+      const top = 56;
+      const bottom = 24;
+      const aw = vw - margin * 2;
+      const ah = vh - top - bottom;
+      let width = aw;
+      let height = width / aspect;
+      if (height > ah) {
+        height = ah;
+        width = height * aspect;
+      }
+      frame = { left: (vw - width) / 2, top: top + (ah - height) / 2, width, height };
+      Object.assign(canvas.style, {
+        left: frame.left + "px",
+        top: frame.top + "px",
+        width: width + "px",
+        height: height + "px",
+      });
+      const mismatch = aspect > 1 !== vw > vh;
+      rotateEl.style.display = mismatch ? "block" : "none";
+      rotateEl.style.top = frame.top + height + 10 + "px";
+    }
+    layout();
+    window.addEventListener("resize", layout);
 
     const client = mqtt.connect(cfg.url, {
       username: cfg.username,
@@ -68,6 +118,7 @@
     client.on("connect", () => {
       statusEl.textContent = "Connected";
       statusEl.classList.remove("offline");
+      client.subscribe(screenTopic, { qos: 0 });
       presence();
     });
     client.on("close", () => {
@@ -75,6 +126,18 @@
       statusEl.classList.add("offline");
     });
     setInterval(presence, 5000);
+
+    client.on("message", (topic, payload) => {
+      if (topic !== screenTopic) return;
+      try {
+        const a = +JSON.parse(payload).a;
+        if (a > 0.2 && a < 5 && a !== aspect) {
+          aspect = a;
+          localStorage.tw_aspect = a;
+          layout();
+        }
+      } catch {}
+    });
 
     const SEND_EVERY = 30;
     let queue = [];
@@ -107,7 +170,11 @@
     }
 
     const rawUpdates = "onpointerrawupdate" in window;
-    const pos = (e) => [e.clientX / window.innerWidth, e.clientY / window.innerHeight];
+    const clamp = (v) => Math.min(1, Math.max(0, v));
+    const pos = (e) => [clamp((e.clientX - frame.left) / frame.width), clamp((e.clientY - frame.top) / frame.height)];
+    const inFrame = (e) =>
+      e.clientX >= frame.left && e.clientX <= frame.left + frame.width &&
+      e.clientY >= frame.top && e.clientY <= frame.top + frame.height;
 
     function draw(e, kind) {
       const events = kind === "m" && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
@@ -121,6 +188,7 @@
 
     const active = new Set();
     window.addEventListener("pointerdown", (e) => {
+      if (!inFrame(e)) return;
       hint.style.opacity = 0;
       active.add(e.pointerId);
       handle(e, "d");

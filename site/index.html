@@ -89,6 +89,18 @@
       statusEl.textContent = "Live";
       statusEl.classList.remove("offline");
       client.subscribe([`${cfg.prefix}/touch`, `${cfg.prefix}/presence`], { qos: 0 });
+      announceShape();
+    });
+
+    function announceShape() {
+      if (!client.connected) return;
+      const aspect = +(window.innerWidth / window.innerHeight).toFixed(4);
+      client.publish(`${cfg.prefix}/screen`, JSON.stringify({ a: aspect }), { qos: 0, retain: true });
+    }
+    let shapeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(shapeTimer);
+      shapeTimer = setTimeout(announceShape, 300);
     });
     client.on("close", () => {
       statusEl.textContent = "Reconnecting…";

@@ -43,13 +43,13 @@ class Background {
       size: 0.35 + (i % 3) * 0.1,
     }));
     this.resize();
-    window.addEventListener("resize", () => this.resize());
+    new ResizeObserver(() => this.resize()).observe(canvas);
     requestAnimationFrame((t) => this.frame(t));
   }
 
   resize() {
-    this.w = this.canvas.width = Math.ceil(window.innerWidth * this.scale);
-    this.h = this.canvas.height = Math.ceil(window.innerHeight * this.scale);
+    this.w = this.canvas.width = Math.max(1, Math.ceil(this.canvas.clientWidth * this.scale));
+    this.h = this.canvas.height = Math.max(1, Math.ceil(this.canvas.clientHeight * this.scale));
   }
 
   // key identifies one finger; kind is "d" (down), "m" (move) or "u" (up). x, y in 0..1.

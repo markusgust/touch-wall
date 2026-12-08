@@ -14,6 +14,7 @@ It is a static site in `site/`, no server needed:
 
 - `index.html` is the big screen. It subscribes to `touchwall/touch` and `touchwall/presence` and shows a QR code to `play.html`.
 - `play.html` is the phone page. It draws touches locally right away and publishes them in batches at most every 30 ms (`{u, c, p: [[pointer, x, y, kind], ...]}`, c is an index into the LavinMQ-colored player palette, x/y normalized to 0..1, kind `d`/`m`/`u`), plus a presence heartbeat every 5 s. The big screen interpolates between points so swipes become continuous trails.
+- The big screen publishes its aspect ratio as a retained message on `touchwall/screen`. Phones show the wall in a frame with exactly that shape, so a touch lands on the same spot on the big screen.
 - `config.js` holds the broker settings.
 
 ## Hosting (free)
